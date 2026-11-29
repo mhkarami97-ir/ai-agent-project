@@ -1332,6 +1332,32 @@ class ListBrowser {
       if (navigator.vibrate) navigator.vibrate(8);
     });
 
+    // Smooth page transition when opening an internal tool (fallback for browsers without View Transitions)
+    const supportsCrossDocVT = "onpagereveal" in window;
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!supportsCrossDocVT && !prefersReducedMotion) {
+      document.documentElement.classList.add("no-vt");
+    }
+
+    this.#dom.list.addEventListener("click", (e) => {
+      const link = e.target.closest("a.link");
+      if (!link || link.target === "_blank") return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+        return;
+      }
+      if (!supportsCrossDocVT && !prefersReducedMotion) {
+        e.preventDefault();
+        document.documentElement.classList.add("page-leaving");
+        setTimeout(() => {
+          window.location.href = link.href;
+        }, 230);
+      }
+    });
+
+    window.addEventListener("pageshow", () => {
+      document.documentElement.classList.remove("page-leaving");
+    });
+
     this.#dom.viewToggle?.addEventListener("click", () => {
       this.toggleViewMode();
     });

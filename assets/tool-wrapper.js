@@ -9,6 +9,7 @@
 
   const ICONS = Object.freeze({
     back: '<path d="M19 12H5M12 19l-7-7 7-7"/>',
+    home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
     moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
     mail: '<rect width="20" height="16" x="2" y="4" rx="3"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
@@ -21,10 +22,13 @@
 
   class ToolWrapper {
     #wrapper;
+    #mobileNav;
     #modal;
     #contactButton;
     #previouslyFocused = null;
     #toastTimer = null;
+    #supportsCrossDocVT = "onpagereveal" in window;
+    #prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     static #escapeHtml(text) {
       const div = document.createElement("div");
@@ -44,7 +48,11 @@
     }
 
     init() {
+      if (!this.#supportsCrossDocVT && !this.#prefersReducedMotion) {
+        document.documentElement.classList.add("tw-no-vt");
+      }
       this.#injectWrapper();
+      this.#injectMobileNav();
       this.#injectModal();
       this.#bindEvents();
       document.body.classList.add("has-tool-wrapper");
@@ -56,12 +64,14 @@
     openContactModal() {
       this.#previouslyFocused = document.activeElement;
       this.#modal.classList.add("active");
+      this.#mobileNav?.querySelector("#twNavContactBtn")?.classList.add("active");
       document.documentElement.classList.add("tw-modal-open");
       this.#modal.querySelector("#contactName")?.focus();
     }
 
     closeContactModal() {
       this.#modal.classList.remove("active");
+      this.#mobileNav?.querySelector("#twNavContactBtn")?.classList.remove("active");
       document.documentElement.classList.remove("tw-modal-open");
       this.#previouslyFocused?.focus?.();
       this.#previouslyFocused = null;
@@ -150,6 +160,31 @@
       this.#contactButton = this.#wrapper.querySelector("#toolContactBtn");
     }
 
+    #injectMobileNav() {
+      this.#mobileNav = document.createElement("nav");
+      this.#mobileNav.className = "tw-mobile-nav";
+      this.#mobileNav.id = "twMobileNav";
+      this.#mobileNav.setAttribute("aria-label", "ناوبری ابزار");
+      this.#mobileNav.innerHTML = `
+                <a href="${CONFIG.homeUrl}" class="tw-nav-item tw-nav-home" id="twNavHomeBtn" title="بازگشت به خانه" aria-label="بازگشت به خانه">
+                    <span class="tw-nav-icon">${ToolWrapper.#icon("home")}</span>
+                    <span class="tw-nav-label">خانه</span>
+                </a>
+                <button type="button" class="tw-nav-item" id="twNavShareBtn" title="اشتراک‌گذاری و کپی لینک" aria-label="اشتراک‌گذاری لینک ابزار">
+                    <span class="tw-nav-icon">${ToolWrapper.#icon("share")}</span>
+                    <span class="tw-nav-label">اشتراک</span>
+                </button>
+                <button type="button" class="tw-nav-item tw-nav-theme" id="twNavThemeBtn" title="تغییر تم" aria-label="تغییر تم" aria-pressed="false">
+                    <span class="tw-nav-icon">${ToolWrapper.#icon("moon", "icon-moon")}${ToolWrapper.#icon("sun", "icon-sun")}</span>
+                    <span class="tw-nav-label">تم</span>
+                </button>
+                <button type="button" class="tw-nav-item tw-nav-contact" id="twNavContactBtn" title="تماس با ما / گزارش مشکل" aria-label="تماس و گزارش مشکل">
+                    <span class="tw-nav-icon">${ToolWrapper.#icon("mail")}</span>
+                    <span class="tw-nav-label">تماس</span>
+                </button>`;
+      document.body.appendChild(this.#mobileNav);
+    }
+
     #injectModal() {
       const name = ToolWrapper.#escapeHtml(CONFIG.toolName);
       const page = ToolWrapper.#escapeHtml(window.location.href);
@@ -194,39 +229,49 @@
       document.body.appendChild(this.#modal);
     }
 
+    #handleHomeNavigation(e) {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+        return;
+      }
+      if (!this.#supportsCrossDocVT && !this.#prefersReducedMotion) {
+        e.preventDefault();
+        document.documentElement.classList.add("tw-page-leaving");
+        setTimeout(() => {
+          window.location.href = CONFIG.homeUrl;
+        }, 230);
+      }
+    }
+
+    async #handleShare() {
+      const shareData = {
+        title: document.title,
+        text: document.title,
+        url: window.location.href,
+      };
+      if (navigator.share) {
+        try {
+          await navigator.share(shareData);
+          return;
+        } catch (err) {
+          if (err.name === "AbortError") return;
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(window.location.href);
+        this.showToast("لینک این ابزار کپی شد ✨");
+      } catch {
+        this.showToast(window.location.href);
+      }
+    }
+
     #bindEvents() {
       this.#wrapper
         .querySelector("#toolBackBtn")
-        .addEventListener("click", (e) => {
-          if (!e.ctrlKey && !e.metaKey && !e.shiftKey) {
-            e.preventDefault();
-            window.location.href = CONFIG.homeUrl;
-          }
-        });
+        .addEventListener("click", (e) => this.#handleHomeNavigation(e));
 
       this.#wrapper
         .querySelector("#toolShareBtn")
-        ?.addEventListener("click", async () => {
-          const shareData = {
-            title: document.title,
-            text: document.title,
-            url: window.location.href,
-          };
-          if (navigator.share) {
-            try {
-              await navigator.share(shareData);
-              return;
-            } catch (err) {
-              if (err.name === "AbortError") return;
-            }
-          }
-          try {
-            await navigator.clipboard.writeText(window.location.href);
-            this.showToast("لینک این ابزار کپی شد ✨");
-          } catch {
-            this.showToast(window.location.href);
-          }
-        });
+        ?.addEventListener("click", () => this.#handleShare());
 
       this.#wrapper
         .querySelector("#toolThemeBtn")
@@ -234,6 +279,35 @@
       this.#contactButton.addEventListener("click", () =>
         this.openContactModal(),
       );
+
+      this.#mobileNav
+        ?.querySelector("#twNavHomeBtn")
+        ?.addEventListener("click", (e) => {
+          navigator.vibrate?.(10);
+          this.#handleHomeNavigation(e);
+        });
+      this.#mobileNav
+        ?.querySelector("#twNavShareBtn")
+        ?.addEventListener("click", () => {
+          navigator.vibrate?.(10);
+          this.#handleShare();
+        });
+      this.#mobileNav
+        ?.querySelector("#twNavThemeBtn")
+        ?.addEventListener("click", () => {
+          navigator.vibrate?.(10);
+          this.toggleTheme();
+        });
+      this.#mobileNav
+        ?.querySelector("#twNavContactBtn")
+        ?.addEventListener("click", () => {
+          navigator.vibrate?.(10);
+          this.openContactModal();
+        });
+
+      window.addEventListener("pageshow", () => {
+        document.documentElement.classList.remove("tw-page-leaving");
+      });
 
       this.#modal
         .querySelector("#contactModalClose")
@@ -321,10 +395,14 @@
       document.documentElement.setAttribute("data-theme", theme);
       document.body.setAttribute("data-theme", theme);
       this.#wrapper.classList.toggle("dark-mode", isDark);
+      this.#mobileNav?.classList.toggle("dark-mode", isDark);
       this.#modal.classList.toggle("dark-mode", isDark);
       this.#wrapper
         .querySelector("#toolThemeBtn")
         .setAttribute("aria-pressed", String(isDark));
+      this.#mobileNav
+        ?.querySelector("#twNavThemeBtn")
+        ?.setAttribute("aria-pressed", String(isDark));
     }
 
     #applyLanguage(lang) {
