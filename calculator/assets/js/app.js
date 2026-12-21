@@ -33,6 +33,14 @@
     { fn: "abs(x)", fa: "قدر مطلق", en: "Absolute value" },
   ]);
 
+  // Groups integer digits in threes for readability without touching the stored expression
+  const formatDisplay = (expression) =>
+    expression.replace(/\d+(?:\.\d*)?/g, (match) => {
+      const [integer, fraction] = match.split(".");
+      const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+      return fraction === undefined ? grouped : `${grouped}.${fraction}`;
+    });
+
   const toRadians = (value, degrees) =>
     degrees ? (value * Math.PI) / 180 : value;
   const fromRadians = (value, degrees) =>
@@ -439,12 +447,12 @@
       const expression = document.createElement("div");
       expression.className = "text-left font-mono text-sm text-muted";
       expression.dir = "ltr";
-      expression.textContent = item.expression;
+      expression.textContent = formatDisplay(item.expression);
 
       const result = document.createElement("div");
       result.className = "text-left font-mono text-lg font-semibold";
       result.dir = "ltr";
-      result.textContent = `= ${item.result}`;
+      result.textContent = `= ${formatDisplay(item.result)}`;
 
       const time = document.createElement("div");
       time.className = "mt-1 text-xs text-muted";
@@ -1167,7 +1175,10 @@
       const session = this.#sessions.get(mode);
       if (!panel) return;
 
-      panel.display.value = session.expression;
+      panel.display.value =
+        mode === "programming"
+          ? session.expression
+          : formatDisplay(session.expression);
       panel.display.scrollLeft = panel.display.scrollWidth;
       panel.historyLine.textContent = session.historyLine;
 

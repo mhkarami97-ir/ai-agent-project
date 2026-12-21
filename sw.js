@@ -1,4 +1,4 @@
-const CACHE_NAME = "web-tools-v2.3.8";
+const CACHE_NAME = "web-tools-v2.3.9";
 const OFFLINE_PAGE = "/offline.html";
 
 const urlsToCache = [
